@@ -1,0 +1,39 @@
+# Postgres and Scylla for the test suites, here and in CI. The ports avoid servers you may
+# already run and the ranges Windows reserves for Hyper-V.
+
+name: nyx
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: nyx
+      POSTGRES_PASSWORD: nyx
+      POSTGRES_DB: nyx
+      # A locale and time zone unlike Nyx's own rules, so code that leans on either fails.
+      POSTGRES_INITDB_ARGS: --locale=en_US.UTF-8
+    command: postgres -c timezone=Pacific/Chatham
+    ports:
+      - "127.0.0.1:54320:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nyx -d nyx"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  scylla:
+    image: scylladb/scylla:6.2
+    # The driver connects to the address Scylla advertises, not the one it was given, so Scylla
+    # listens on the published port itself and advertises the host's loopback address.
+    command: >-
+      --smp 1 --memory 750M --overprovisioned 1 --developer-mode 1
+      --rpc-address 0.0.0.0 --broadcast-rpc-address 127.0.0.1 --native-transport-port 59042
+    ports:
+      - "127.0.0.1:59042:59042"
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh 127.0.0.1 59042 -e 'SELECT now() FROM system.local'"]
+      interval: 5s
+      timeout: 10s
+      retries: 40

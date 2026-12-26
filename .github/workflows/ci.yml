@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  NYX_TEST_POSTGRES: postgres://nyx:nyx@127.0.0.1:54320/nyx
+  NYX_TEST_SCYLLA: scylla://127.0.0.1:59042/nyx_test
+  # A missing server fails the run instead of skipping its backend.
+  NYX_REQUIRE_SERVERS: "1"
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Scylla takes a minute to boot, so it starts before the build and is awaited after.
+      - run: docker compose up -d
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: docker compose up -d --wait --wait-timeout 300
+      - run: cargo test -p nyx-engine --locked
+      - if: failure()
+        run: docker compose logs --tail 200
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker compose up -d
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run basedpyright
+      - run: docker compose up -d --wait --wait-timeout 300
+      - run: uv run pytest -rs
+      - if: failure()
+        run: docker compose logs --tail 200

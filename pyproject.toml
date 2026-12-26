@@ -1,0 +1,63 @@
+[build-system]
+requires = ["maturin>=1.16.0,<2"]
+build-backend = "maturin"
+
+[project]
+# "nyx" on PyPI is an unrelated project. The package is still imported as nyx.
+name = "nyx-db"
+dynamic = ["version"]
+description = "Typed models and queries for Python, with a Rust engine behind them."
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MIT"
+dependencies = ["msgspec>=0.19"]
+classifiers = [
+    "Framework :: AsyncIO",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Database",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/parelite/Nyx"
+
+[dependency-groups]
+dev = ["basedpyright>=1.31", "pytest>=8.4", "ruff>=0.17.4"]
+
+[tool.maturin]
+manifest-path = "crates/nyx-native/Cargo.toml"
+python-source = "python"
+module-name = "nyx._native"
+features = ["pyo3/extension-module"]
+
+[tool.uv]
+# Rebuilds the engine when Rust changes. Python edits never do.
+cache-keys = [{ file = "pyproject.toml" }, { file = "Cargo.toml" }, { file = "Cargo.lock" }, { file = "crates/**/*.rs" }, { file = "crates/**/Cargo.toml" }]
+
+[tool.basedpyright]
+typeCheckingMode = "all"
+pythonVersion = "3.13"
+include = ["python", "tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["python", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "D",       # docstrings are written where they explain something, not on every symbol
+    "COM812",  # conflicts with the formatter
+    "CPY001",
+    "TC001", "TC002", "TC003",   # msgspec and dataclasses read annotations at runtime
+    "N818",                      # RecordNotFound reads better than RecordNotFoundError
+    "EM101", "EM102", "TRY003",  # short literal messages read better than a variable per raise
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["INP001", "PLR2004", "S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
